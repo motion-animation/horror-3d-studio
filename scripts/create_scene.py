@@ -6,7 +6,6 @@ os.makedirs(OUT,exist_ok=True)
 mpfb_source=os.environ.get("MPFB_SOURCE","/tmp/mpfb2/src")
 if not os.path.isdir(os.path.join(mpfb_source,"mpfb")):
     raise RuntimeError("MPFB source package missing: "+mpfb_source)
-sys.path.insert(0,mpfb_source)
 
 # Clean scene
 bpy.ops.object.select_all(action="SELECT")
@@ -19,7 +18,7 @@ try:
 except Exception as exc:
     print("Rigify enable note:",exc)
 
-import mpfb
+import bl_ext.user_default.mpfb as mpfb
 mpfb.register()
 
 def dynamic_import(package,key):
@@ -123,13 +122,13 @@ cams={
  "side":camera("Camera_Side",(6,0,1.0),(0,0,0.98)),
  "back":camera("Camera_Back",(0,6,1.0),(0,0,0.98))
 }
-scene.render.engine="BLENDER_EEVEE"
+scene.render.engine="BLENDER_EEVEE_NEXT"
 scene.render.resolution_x=1200
 scene.render.resolution_y=1600
 scene.render.resolution_percentage=100
 scene.render.image_settings.file_format="PNG"
 scene.render.film_transparent=False
-scene.eevee.taa_render_samples=64
+scene.eevee.taa_render_samples=64 if hasattr(scene, "eevee") else 64
 scene.view_settings.view_transform="AgX"
 scene.render.image_settings.color_mode="RGBA"
 

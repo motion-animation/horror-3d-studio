@@ -47,6 +47,9 @@ jobs:
           git clone --depth 1 https://github.com/makehumancommunity/mpfb2.git /tmp/mpfb2
           test -f /tmp/mpfb2/src/mpfb/__init__.py
           test -f /tmp/mpfb2/src/mpfb/data/rigs/rigify/rig.human.json
+          mkdir -p "$HOME/.config/blender/4.5/extensions/user_default"
+          cp -a /tmp/mpfb2/src/mpfb "$HOME/.config/blender/4.5/extensions/user_default/mpfb"
+          test -f "$HOME/.config/blender/4.5/extensions/user_default/mpfb/blender_manifest.toml"
 
       - name: Generate actual MPFB2 human and Rigify control rig
         env:

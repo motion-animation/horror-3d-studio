@@ -6,7 +6,7 @@ os.makedirs(OUT,exist_ok=True)
 mpfb_source=os.environ.get("MPFB_SOURCE","/tmp/mpfb2/src")
 if not os.path.isdir(os.path.join(mpfb_source,"mpfb")):
     raise RuntimeError("MPFB source package missing: "+mpfb_source)
-sys.path.insert(0,os.path.dirname(mpfb_source))
+sys.path.insert(0,mpfb_source)
 
 # Clean scene
 bpy.ops.object.select_all(action="SELECT")
@@ -19,7 +19,7 @@ try:
 except Exception as exc:
     print("Rigify enable note:",exc)
 
-import bl_ext.user_default.mpfb as mpfb
+import mpfb
 mpfb.register()
 
 def dynamic_import(package,key):

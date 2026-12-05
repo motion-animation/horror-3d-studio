@@ -1,5 +1,4 @@
-
-name: Blender 3D Production Test
+name: MPFB2 3D Character Production
 
 on:
   workflow_dispatch:
@@ -12,46 +11,46 @@ permissions:
   contents: read
 
 jobs:
-  render:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
+  character:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
-      - name: Checkout Repository
+      - name: Checkout horror production repository
         uses: actions/checkout@v4
 
-      - name: Install Blender and Graphics Libraries
+      - name: Install Blender and headless rendering libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            blender \
-            libegl1 \
-            libgl1 \
-            libgles2 \
-            libx11-6 \
-            libxi6 \
-            libxrender1
-          blender --version
+          sudo apt-get install -y blender git libegl1 libgl1 libgles2 libx11-6 libxi6 libxrender1
+          blender --background --python-expr "import bpy; print('BLENDER_VERSION=', bpy.app.version_string); assert bpy.app.version >= (4,2,0), 'MPFB2 requires Blender 4.2+'"
 
-      - name: Create Output Directory
-        run: mkdir -p output
-
-      - name: Generate 3D Character Scene
-        env:
-          DISPLAY: ""
-        run: blender -b --python scripts/create_scene.py
-
-      - name: Verify Render and Project
+      - name: Fetch MPFB2 source add-on
         run: |
-          test -s output/render.png
-          test -s output/character_scene.blend
-          file output/render.png
-          ls -lah output/
+          git clone --depth 1 https://github.com/makehumancommunity/mpfb2.git /tmp/mpfb2
+          test -f /tmp/mpfb2/src/mpfb/__init__.py
+          test -f /tmp/mpfb2/src/mpfb/data/rigs/rigify/rig.human.json
 
-      - name: Upload Render and Editable Blender Project
+      - name: Generate actual MPFB2 human and Rigify control rig
+        env:
+          MPFB_SOURCE: /tmp/mpfb2/src
+          DISPLAY: ""
+        run: |
+          mkdir -p output
+          blender --background --python scripts/create_scene.py
+
+      - name: Verify production outputs
+        run: |
+          test -s output/character_mpFB_rigify.blend
+          test -s output/character_rigged.fbx
+          test -s output/character_front.png
+          test -s output/character_side.png
+          test -s output/character_back.png
+          ls -lh output/
+
+      - name: Upload editable character package
         uses: actions/upload-artifact@v4
         with:
-          name: horror-3d-character-scene
+          name: mpfb2-rigify-character-package
           path: output/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14

@@ -1,0 +1,29 @@
+
+name: Blender 3D Production Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+
+      - name: Generate 3D Scene
+        run: |
+          mkdir -p output
+          blender -b --python scripts/create_scene.py
+
+      - name: Upload Render
+        uses: actions/upload-artifact@v4
+        with:
+          name: horror-3d-first-render
+          path: output/

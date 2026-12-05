@@ -1,143 +1,158 @@
-import bpy, math, os
+import bpy, os, sys, math, importlib
 from mathutils import Vector
 
-# Horror 3D Studio — production character blockout v1
-# Procedural, rig-ready Indian male character in a dark raincoat.
+OUT=os.path.abspath("output")
+os.makedirs(OUT,exist_ok=True)
+mpfb_source=os.environ.get("MPFB_SOURCE","/tmp/mpfb2/src")
+if not os.path.isdir(os.path.join(mpfb_source,"mpfb")):
+    raise RuntimeError("MPFB source package missing: "+mpfb_source)
+sys.path.insert(0,mpfb_source)
+
+# Clean scene
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.object.delete(use_global=False)
-for datablocks in (bpy.data.meshes, bpy.data.curves, bpy.data.cameras, bpy.data.lights, bpy.data.armatures, bpy.data.materials):
-    pass
+scene=bpy.context.scene
 
-scene = bpy.context.scene
-scene.render.resolution_x, scene.render.resolution_y = 1920, 1080
-scene.render.resolution_percentage = 100
-scene.render.image_settings.file_format = "PNG"
-scene.render.film_transparent = False
-scene.render.filepath = os.path.abspath("output/render.png")
-scene.render.engine = "BLENDER_EEVEE"
-scene.eevee.taa_render_samples = 64
+# Enable Blender's bundled Rigify before MPFB registration.
+try:
+    bpy.ops.preferences.addon_enable(module="rigify")
+except Exception as exc:
+    print("Rigify enable note:",exc)
 
-def mat(name, color, rough=0.75, metallic=0.0):
-    m = bpy.data.materials.new(name); m.diffuse_color = (*color,1); m.roughness=rough; m.metallic=metallic
+import mpfb
+mpfb.register()
+
+def dynamic_import(package,key):
+    for module_name in list(sys.modules):
+        if module_name.endswith(package):
+            module=importlib.import_module(module_name)
+            if hasattr(module,key):
+                return getattr(module,key)
+    raise RuntimeError("MPFB service not found: "+package+"."+key)
+
+HumanService=dynamic_import("mpfb.services.humanservice","HumanService")
+TargetService=dynamic_import("mpfb.services.targetservice","TargetService")
+RigService=dynamic_import("mpfb.services.rigservice","RigService")
+SystemService=dynamic_import("mpfb.services.systemservice","SystemService")
+
+if not SystemService.check_for_rigify():
+    raise RuntimeError("Rigify is unavailable in this Blender build")
+
+# Actual MPFB basemesh with adult male phenotype.
+macro=TargetService.get_default_macro_info_dict()
+macro["race"]["african"]=0.0
+macro["race"]["asian"]=0.78
+macro["race"]["caucasian"]=0.22
+macro["gender"]=0.96
+macro["age"]=0.48
+macro["muscle"]=0.58
+macro["weight"]=0.46
+macro["height"]=0.52
+macro["proportions"]=0.52
+
+human=HumanService.create_human(
+    mask_helpers=True,
+    detailed_helpers=True,
+    extra_vertex_groups=True,
+    feet_on_ground=True,
+    scale=1.0,
+    macro_detail_dict=macro
+)
+human.name="Vikram_Rathore_Body"
+print("MPFB HUMAN CREATED:",human.name,"vertices:",len(human.data.vertices))
+
+# Add MPFB's fitted Rigify metarig, import MPFB weights, then generate control rig.
+metarig=HumanService.add_builtin_rig(human,"rigify.human",import_weights=True)
+if metarig is None:
+    raise RuntimeError("MPFB could not fit the Rigify metarig")
+rig=RigService.generate_rigify_rig(metarig,meta_rig_action="delete")
+if rig is None:
+    raise RuntimeError("Rigify failed to generate the final control rig")
+rig.name="Vikram_Rigify_Control_Rig"
+print("RIG GENERATED:",rig.name,"bones:",len(rig.data.bones))
+
+# Keep a clear, editable neutral pose.
+bpy.ops.object.select_all(action="DESELECT")
+rig.select_set(True)
+bpy.context.view_layer.objects.active=rig
+for pb in rig.pose.bones:
+    pb.rotation_mode="XYZ"
+
+# Studio ground and dark cinematic world.
+def make_mat(name,color,rough=0.75,metal=0.0):
+    m=bpy.data.materials.new(name); m.diffuse_color=(*color,1)
+    m.use_nodes=True
+    bs=m.node_tree.nodes.get("Principled BSDF")
+    if bs:
+        bs.inputs["Base Color"].default_value=(*color,1)
+        bs.inputs["Roughness"].default_value=rough
+        bs.inputs["Metallic"].default_value=metal
     return m
-skin=mat("Skin | warm medium brown",(0.34,0.16,0.105),0.78)
-skin_hi=mat("Skin highlights",(0.43,0.23,0.16),0.8)
-coat=mat("Raincoat | charcoal black",(0.018,0.024,0.032),0.48)
-coat_edge=mat("Raincoat seams",(0.055,0.065,0.075),0.55)
-shirt=mat("Inner shirt",(0.012,0.016,0.022),0.9)
-pants=mat("Trousers",(0.025,0.03,0.038),0.82)
-boot=mat("Boot leather",(0.012,0.014,0.018),0.42)
-hair=mat("Hair",(0.012,0.009,0.008),0.88)
-eye=mat("Eyes",(0.012,0.008,0.006),0.3)
-white=mat("Eye catchlight",(0.55,0.48,0.38),0.35)
-groundmat=mat("Wet asphalt",(0.012,0.016,0.022),0.32)
-def assign(o,m): o.data.materials.append(m); return o
-def uv(name, loc, scale, material, seg=40, rings=24):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings, location=loc)
-    o=bpy.context.object; o.name=name; o.scale=scale; bpy.ops.object.shade_smooth(); return assign(o,material)
-def cube(name,loc,scale,material, bevel=0.06):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=loc); o=bpy.context.object; o.name=name; o.dimensions=scale
-    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
-    if bevel:
-        mod=o.modifiers.new("Soft tailored edges","BEVEL"); mod.width=bevel; mod.segments=3
-        o.modifiers.new("Weighted corner normals","WEIGHTED_NORMAL")
-    return assign(o,material)
-def link(name,a,b,r,material,r2=None):
-    a,b=Vector(a),Vector(b); d=b-a
-    bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=r, radius2=(r if r2 is None else r2), depth=d.length, location=(a+b)/2)
-    o=bpy.context.object; o.name=name; o.rotation_euler=d.to_track_quat("Z","Y").to_euler()
-    bevel=o.modifiers.new("Rounded edges","BEVEL"); bevel.width=min(r*0.22,0.025); bevel.segments=2
-    o.modifiers.new("Normals","WEIGHTED_NORMAL")
-    return assign(o,material)
-# Shoes, legs, torso
-for s,x in (("L",-0.16),("R",0.16)):
-    uv(s+" boot",(x,-0.10,0.13),(0.14,0.29,0.13),boot)
-    link(s+" trouser leg",(x,0,0.25),(x,0,1.22),0.105,pants,0.15)
-    uv(s+" knee",(x,-0.005,0.88),(0.115,0.12,0.14),pants)
-uv("Pelvis",(0,0,1.28),(0.30,0.19,0.25),pants)
-uv("Torso jacket",(0,0,1.88),(0.43,0.235,0.60),coat)
-uv("Shoulder silhouette",(0,0,2.28),(0.52,0.23,0.20),coat)
-uv("Inner shirt",(0,-0.205,1.93),(0.19,0.045,0.43),shirt)
-# neck and head
-link("Neck",(0,0,2.28),(0,0,2.57),0.105,skin)
-uv("Head",(0,-0.015,2.82),(0.235,0.215,0.315),skin)
-uv("Jaw",(0,-0.045,2.68),(0.19,0.19,0.16),skin)
-# ears
-for s,x in (("L",-0.235),("R",0.235)):
-    uv(s+" ear",(x,-0.015,2.82),(0.055,0.065,0.09),skin)
-# facial planes: eyes face toward -Y
-for s,x in (("L",-0.087),("R",0.087)):
-    uv(s+" eye socket",(x,-0.211,2.86),(0.064,0.028,0.043),hair)
-    uv(s+" eye",(x,-0.235,2.86),(0.038,0.014,0.022),eye)
-    uv(s+" catchlight",(x-0.009,-0.249,2.87),(0.008,0.006,0.008),white,20,12)
-    link(s+" eyebrow",(x-0.052,-0.235,2.925),(x+0.048,-0.235,2.94),0.014,hair,0.01)
-uv("Nose bridge",(0,-0.235,2.79),(0.035,0.045,0.09),skin_hi)
-uv("Nose tip",(0,-0.27,2.75),(0.045,0.035,0.027),skin)
-link("Upper lip",(-0.045,-0.228,2.70),(0.045,-0.228,2.70),0.012,hair,0.012)
-uv("Stubble chin",(0,-0.19,2.635),(0.13,0.025,0.045),hair)
-# swept messy hair cap and locks
-uv("Hair cap",(0,0.005,3.035),(0.24,0.22,0.13),hair)
-for i in range(7):
-    x=-0.18+i*0.06
-    uv("Messy hair lock",(x,-0.105,3.075+0.025*math.sin(i)),(0.055,0.13,0.07),hair,24,16)
-# hood resting behind head, collar and lapels
-uv("Hood outer",(0,0.105,2.76),(0.29,0.17,0.32),coat)
-uv("Hood inner",(0,-0.005,2.88),(0.22,0.04,0.24),coat_edge)
-link("Left raised collar",(-0.19,-0.16,2.34),(-0.10,-0.20,2.58),0.065,coat_edge,0.04)
-link("Right raised collar",(0.19,-0.16,2.34),(0.10,-0.20,2.58),0.065,coat_edge,0.04)
-link("Left lapel",(-0.20,-0.205,2.36),(-0.04,-0.245,1.95),0.035,coat_edge,0.018)
-link("Right lapel",(0.20,-0.205,2.36),(0.04,-0.245,1.95),0.035,coat_edge,0.018)
-# arms, sleeves, hands
-for s,sgn in (("L",-1),("R",1)):
-    sh=(sgn*0.43,0,2.27); el=(sgn*0.59,-0.015,1.82); wr=(sgn*0.62,-0.06,1.43)
-    uv(s+" shoulder",sh,(0.17,0.19,0.18),coat)
-    link(s+" upper sleeve",sh,el,0.145,coat,0.115)
-    uv(s+" elbow",el,(0.12,0.13,0.13),coat)
-    link(s+" fore sleeve",el,wr,0.105,coat,0.075)
-    uv(s+" cuff",wr,(0.085,0.09,0.07),coat_edge)
-    uv(s+" hand",(sgn*0.62,-0.075,1.31),(0.075,0.055,0.12),skin)
-    for j in range(4):
-        xx=sgn*(0.57+j*0.032)
-        link(s+" finger "+str(j),(xx,-0.09,1.28),(xx,-0.10,1.19),0.014,skin,0.011)
-    link(s+" thumb",(sgn*0.57,-0.09,1.34),(sgn*0.52,-0.12,1.27),0.021,skin,0.014)
-# coat zipper and pockets
-link("Front zipper",(0,-0.242,1.48),(0,-0.245,2.31),0.009,coat_edge,0.009)
-for s,x in (("L",-0.23),("R",0.23)):
-    cube(s+" coat pocket",(x,-0.238,1.69),(0.13,0.025,0.18),coat_edge,0.018)
-# Ground
-bpy.ops.mesh.primitive_plane_add(size=200, location=(0,0,-0.015)); assign(bpy.context.object,groundmat)
-# Simple skeleton for downstream animation: named deform bones; mesh remains separately editable.
-arm_data=bpy.data.armatures.new("Character_Rig")
-arm=bpy.data.objects.new("Character_Rig",arm_data); scene.collection.objects.link(arm)
-bpy.context.view_layer.objects.active=arm; arm.select_set(True)
-bpy.ops.object.mode_set(mode="EDIT")
-bones=[("root",(0,0,0),(0,0,1.25),None),("spine",(0,0,1.25),(0,0,2.25),"root"),("neck",(0,0,2.25),(0,0,2.58),"spine"),("head",(0,0,2.58),(0,0,3.0),"neck")]
-for side,sgn in (("L",-1),("R",1)):
-    bones += [(side+"_upper_arm",(sgn*0.35,0,2.25),(sgn*0.59,0,1.82),"spine"),(side+"_forearm",(sgn*0.59,0,1.82),(sgn*0.62,0,1.43),side+"_upper_arm"),(side+"_thigh",(sgn*0.16,0,1.28),(sgn*0.16,0,0.78),"root"),(side+"_shin",(sgn*0.16,0,0.78),(sgn*0.16,0,0.2),side+"_thigh")]
-made={}
-for name,head,tail,parent in bones:
-    b=arm_data.edit_bones.new(name); b.head=head; b.tail=tail; made[name]=b
-for name,head,tail,parent in bones:
-    if parent: made[name].parent=made[parent]
-bpy.ops.object.mode_set(mode="OBJECT"); arm.show_in_front=True; arm.display_type="WIRE"
-# Lighting and camera
-world=bpy.data.worlds.new("Night studio"); world.use_nodes=True
-world.node_tree.nodes["Background"].inputs[0].default_value=(0.006,0.009,0.016,1)
-world.node_tree.nodes["Background"].inputs[1].default_value=0.25; scene.world=world
+
+# Preserve MPFB's body material; add dark studio floor only.
+floor_mat=make_mat("Studio | wet charcoal",(0.018,0.022,0.03),0.32)
+bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,-0.025))
+floor=bpy.context.object; floor.name="Studio_Ground"; floor.data.materials.append(floor_mat)
+
+world=bpy.data.worlds.new("Horror Character Studio") if not bpy.data.worlds else bpy.data.worlds[0]
+world.use_nodes=True
+world.node_tree.nodes["Background"].inputs[0].default_value=(0.004,0.006,0.012,1)
+world.node_tree.nodes["Background"].inputs[1].default_value=0.22
+scene.world=world
+
 def area(name,loc,power,color,size,target):
-    bpy.ops.object.light_add(type="AREA",location=loc); l=bpy.context.object; l.name=name
-    l.data.energy=power; l.data.color=color; l.data.shape="DISK"; l.data.size=size
-    l.rotation_euler=(Vector(target)-l.location).to_track_quat("-Z","Y").to_euler()
-area("Warm key",(2,-4,5),700,(1.0,0.72,0.52),4,(0,0,1.8))
-area("Cold rim",(-3,1,3.8),1100,(0.22,0.38,1.0),3,(0,0,2))
-area("Soft front",(-1,-4,2.6),250,(0.7,0.78,1.0),3,(0,0,2))
-bpy.ops.object.camera_add(location=(4.4,-8.5,3.25))
-cam=bpy.context.object; cam.rotation_euler=(Vector((0,0,1.62))-cam.location).to_track_quat("-Z","Y").to_euler()
-cam.data.lens=58; scene.camera=cam
+    bpy.ops.object.light_add(type="AREA",location=loc)
+    obj=bpy.context.object; obj.name=name; obj.data.energy=power
+    obj.data.color=color; obj.data.shape="DISK"; obj.data.size=size
+    obj.rotation_euler=(Vector(target)-obj.location).to_track_quat("-Z","Y").to_euler()
+area("Key_Warm",(3,-4,5),850,(1.0,0.72,0.55),4,(0,0,1))
+area("Rim_Cold",(-3,2,3.5),1200,(0.22,0.38,1.0),3,(0,0,1))
+area("Fill_Soft",(-2,-4,2.4),320,(0.65,0.76,1.0),3,(0,0,1))
+
+# Orthographic turntable cameras. Character faces local -Y.
+def camera(name,loc,target):
+    bpy.ops.object.camera_add(location=loc)
+    cam=bpy.context.object; cam.name=name
+    cam.rotation_euler=(Vector(target)-cam.location).to_track_quat("-Z","Y").to_euler()
+    cam.data.type="ORTHO"; cam.data.ortho_scale=2.15
+    cam.data.lens=55
+    return cam
+
+cams={
+ "front":camera("Camera_Front",(0,-6,1.0),(0,0,0.98)),
+ "side":camera("Camera_Side",(6,0,1.0),(0,0,0.98)),
+ "back":camera("Camera_Back",(0,6,1.0),(0,0,0.98))
+}
+scene.render.engine="BLENDER_EEVEE"
+scene.render.resolution_x=1200
+scene.render.resolution_y=1600
+scene.render.resolution_percentage=100
+scene.render.image_settings.file_format="PNG"
+scene.render.film_transparent=False
+scene.eevee.taa_render_samples=64
 scene.view_settings.view_transform="AgX"
-scene.camera.data.dof.use_dof=False
-os.makedirs("output",exist_ok=True)
-# Save editable scene and render
-bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath("output/character_scene.blend"))
-bpy.ops.render.render(write_still=True)
-print("CHARACTER SCENE GENERATED")
+scene.render.image_settings.color_mode="RGBA"
+
+# Save native scene before rendering.
+scene.camera=cams["front"]
+scene.render.filepath=os.path.join(OUT,"character_front.png")
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT,"character_mpFB_rigify.blend"))
+
+for view,cam in cams.items():
+    scene.camera=cam
+    scene.render.filepath=os.path.join(OUT,"character_"+view+".png")
+    bpy.ops.render.render(write_still=True)
+
+# FBX export: body + generated rig only (studio cameras/lights excluded).
+bpy.ops.object.select_all(action="DESELECT")
+human.select_set(True); rig.select_set(True)
+bpy.context.view_layer.objects.active=rig
+bpy.ops.export_scene.fbx(
+    filepath=os.path.join(OUT,"character_rigged.fbx"),
+    use_selection=True,
+    object_types={"ARMATURE","MESH"},
+    add_leaf_bones=False,
+    bake_anim=False,
+    apply_unit_scale=True
+)
+print("MPFB PRODUCTION CHARACTER COMPLETE")

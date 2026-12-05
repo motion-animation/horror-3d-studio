@@ -32,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           curl -fL --retry 3 \
-            https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz \
+            https://mirror.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz \
             -o /tmp/blender.tar.xz
           tar -xJf /tmp/blender.tar.xz -C /opt
           BLENDER_DIR="$(find /opt -maxdepth 1 -type d -name 'blender-4.5.17*' -print -quit)"

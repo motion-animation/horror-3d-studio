@@ -3,6 +3,10 @@ name: Blender 3D Production Test
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - "scripts/create_scene.py"
+      - ".github/workflows/blender-test.yml"
 
 permissions:
   contents: read
@@ -30,27 +34,24 @@ jobs:
           blender --version
 
       - name: Create Output Directory
-        run: |
-          mkdir -p output
-          mkdir -p scripts
+        run: mkdir -p output
 
-      - name: Generate 3D Scene
+      - name: Generate 3D Character Scene
         env:
           DISPLAY: ""
-        run: |
-          blender -b --python scripts/create_scene.py
+        run: blender -b --python scripts/create_scene.py
 
-      - name: Verify Render
+      - name: Verify Render and Project
         run: |
-          echo "Checking generated files..."
-          ls -lah output/
           test -s output/render.png
+          test -s output/character_scene.blend
           file output/render.png
+          ls -lah output/
 
-      - name: Upload Render Artifact
+      - name: Upload Render and Editable Blender Project
         uses: actions/upload-artifact@v4
         with:
-          name: horror-3d-first-render
-          path: output/render.png
+          name: horror-3d-character-scene
+          path: output/
           if-no-files-found: error
           retention-days: 7

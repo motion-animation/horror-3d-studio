@@ -1,4 +1,4 @@
-name: Build Aether Paint APK
+name: Build Aether Paint APK # timeout and cancellation fix verification
 on:
   push:
     paths:

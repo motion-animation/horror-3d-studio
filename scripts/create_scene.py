@@ -55,7 +55,7 @@ human=HumanService.create_human(
     detailed_helpers=True,
     extra_vertex_groups=True,
     feet_on_ground=True,
-    scale=1.0,
+    scale=0.1,
     macro_detail_dict=macro
 )
 human.name="Vikram_Rathore_Body"

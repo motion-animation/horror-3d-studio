@@ -1,4 +1,5 @@
 
+# GitHub write-access verification
 name: Blender 3D Production Test
 
 on:
@@ -19,13 +20,13 @@ jobs:
       - name: Install Blender and Graphics Libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            blender \
-            libegl1 \
-            libgl1 \
-            libgles2 \
-            libx11-6 \
-            libxi6 \
+          sudo apt-get install -y \\
+            blender \\
+            libegl1 \\
+            libgl1 \\
+            libgles2 \\
+            libx11-6 \\
+            libxi6 \\
             libxrender1
           blender --version
 

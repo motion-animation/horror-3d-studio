@@ -1,29 +1,45 @@
-
 name: Blender 3D Production Test
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   render:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
-      - name: Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Install Blender
         run: |
           sudo apt-get update
           sudo apt-get install -y blender
+          blender --version
+
+      - name: Create Output Directory
+        run: |
+          mkdir -p output
+          mkdir -p scripts
 
       - name: Generate 3D Scene
         run: |
-          mkdir -p output
           blender -b --python scripts/create_scene.py
 
-      - name: Upload Render
+      - name: Verify Render
+        run: |
+          echo "Checking generated files..."
+          ls -lah output/
+          test -f output/render.png
+
+      - name: Upload Render Artifact
         uses: actions/upload-artifact@v4
         with:
           name: horror-3d-first-render
-          path: output/
+          path: output/render.png
+          if-no-files-found: error
+          retention-days: 7

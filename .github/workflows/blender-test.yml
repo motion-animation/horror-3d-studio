@@ -1,3 +1,4 @@
+
 name: Blender 3D Production Test
 
 on:
@@ -15,10 +16,17 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Install Blender
+      - name: Install Blender and Graphics Libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y \
+            blender \
+            libegl1 \
+            libgl1 \
+            libgles2 \
+            libx11-6 \
+            libxi6 \
+            libxrender1
           blender --version
 
       - name: Create Output Directory
@@ -27,6 +35,8 @@ jobs:
           mkdir -p scripts
 
       - name: Generate 3D Scene
+        env:
+          DISPLAY: ""
         run: |
           blender -b --python scripts/create_scene.py
 
@@ -34,7 +44,8 @@ jobs:
         run: |
           echo "Checking generated files..."
           ls -lah output/
-          test -f output/render.png
+          test -s output/render.png
+          file output/render.png
 
       - name: Upload Render Artifact
         uses: actions/upload-artifact@v4

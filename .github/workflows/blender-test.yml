@@ -13,19 +13,37 @@ permissions:
 jobs:
   character:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout horror production repository
         uses: actions/checkout@v4
 
-      - name: Install Blender and headless rendering libraries
+      - name: Install headless rendering libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender git libegl1 libgl1 libgles2 libx11-6 libxi6 libxrender1
-          blender --background --python-expr "import bpy; print('BLENDER_VERSION=', bpy.app.version_string); assert bpy.app.version >= (4,2,0), 'MPFB2 requires Blender 4.2+'"
+          sudo apt-get install -y \
+            curl xz-utils \
+            libegl1 libgl1 libgles2 libx11-6 libxi6 libxrender1 \
+            libxkbcommon0 libsm6 libxxf86vm1 libxfixes3 libxrandr2 \
+            libxinerama1 libxcursor1 libasound2t64 libdbus-1-3 \
+            libfontconfig1 libfreetype6 libglib2.0-0 libopengl0
+
+      - name: Install official Blender 4.5.17 LTS
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 \
+            https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz \
+            -o /tmp/blender.tar.xz
+          tar -xJf /tmp/blender.tar.xz -C /opt
+          BLENDER_DIR="$(find /opt -maxdepth 1 -type d -name 'blender-4.5.17*' -print -quit)"
+          test -x "$BLENDER_DIR/blender"
+          echo "BLENDER_BIN=$BLENDER_DIR/blender" >> "$GITHUB_ENV"
+          "$BLENDER_DIR/blender" --background --python-expr \
+            "import bpy; print('BLENDER_VERSION=', bpy.app.version_string); assert bpy.app.version >= (4,5,0)"
 
       - name: Fetch MPFB2 source add-on
         run: |
+          set -euo pipefail
           git clone --depth 1 https://github.com/makehumancommunity/mpfb2.git /tmp/mpfb2
           test -f /tmp/mpfb2/src/mpfb/__init__.py
           test -f /tmp/mpfb2/src/mpfb/data/rigs/rigify/rig.human.json
@@ -35,11 +53,13 @@ jobs:
           MPFB_SOURCE: /tmp/mpfb2/src
           DISPLAY: ""
         run: |
+          set -euo pipefail
           mkdir -p output
-          blender --background --python scripts/create_scene.py
+          "$BLENDER_BIN" --background --python scripts/create_scene.py
 
       - name: Verify production outputs
         run: |
+          set -euo pipefail
           test -s output/character_mpFB_rigify.blend
           test -s output/character_rigged.fbx
           test -s output/character_front.png

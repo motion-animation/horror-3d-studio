@@ -9,7 +9,6 @@ for datablocks in (bpy.data.meshes, bpy.data.curves, bpy.data.cameras, bpy.data.
     pass
 
 scene = bpy.context.scene
-scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in bpy.types.Scene.bl_rna.properties["render"].fixed_type.bl_rna.properties else "BLENDER_EEVEE"
 scene.render.resolution_x, scene.render.resolution_y = 1920, 1080
 scene.render.resolution_percentage = 100
 scene.render.image_settings.file_format = "PNG"

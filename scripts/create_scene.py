@@ -18,8 +18,8 @@ try:
 except Exception as exc:
     print("Rigify enable note:",exc)
 
+bpy.ops.preferences.addon_enable(module="bl_ext.user_default.mpfb")
 import bl_ext.user_default.mpfb as mpfb
-mpfb.register()
 
 def dynamic_import(package,key):
     for module_name in list(sys.modules):
